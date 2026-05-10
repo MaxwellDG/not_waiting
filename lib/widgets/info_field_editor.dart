@@ -21,11 +21,24 @@ class _InfoFieldEditorState extends State<InfoFieldEditor> {
   }
 
   void _syncControllers(List<InfoField> fields) {
+    // Update text on existing controllers if the model changed underneath them
+    // (e.g. a saved task was loaded). Safe during typing because onChanged keeps
+    // the model and controller in sync, so the texts will already match.
+    for (int i = 0; i < _keyControllers.length && i < fields.length; i++) {
+      if (_keyControllers[i].text != fields[i].key) {
+        _keyControllers[i].text = fields[i].key;
+      }
+      if (_valueControllers[i].text != fields[i].value) {
+        _valueControllers[i].text = fields[i].value;
+      }
+    }
+    // Add controllers for any new fields
     while (_keyControllers.length < fields.length) {
       final i = _keyControllers.length;
       _keyControllers.add(TextEditingController(text: fields[i].key));
       _valueControllers.add(TextEditingController(text: fields[i].value));
     }
+    // Remove controllers for deleted fields
     while (_keyControllers.length > fields.length) {
       _keyControllers.removeLast().dispose();
       _valueControllers.removeLast().dispose();

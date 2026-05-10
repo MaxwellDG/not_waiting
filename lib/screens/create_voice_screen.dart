@@ -8,6 +8,8 @@ import 'package:record/record.dart';
 import 'package:uuid/uuid.dart';
 import '../models/voice_profile.dart';
 import '../services/voice_storage_service.dart';
+import '../services/api_service.dart';
+import '../widgets/error_snackbar.dart';
 import '../theme/app_theme.dart';
 
 class CreateVoiceScreen extends StatefulWidget {
@@ -26,6 +28,7 @@ class _CreateVoiceScreenState extends State<CreateVoiceScreen> {
   bool _isRecording = false;
   String? _currentRecordingPath;
   bool _isSaving = false;
+  String _saveStatus = 'Cloning voice...';
 
   @override
   void dispose() {
@@ -122,13 +125,32 @@ class _CreateVoiceScreenState extends State<CreateVoiceScreen> {
       return;
     }
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveStatus = 'Cloning voice…';
+    });
+
+    String? elevenLabsVoiceId;
+    try {
+      elevenLabsVoiceId = await ApiService.cloneVoice(
+        name: name,
+        audioPaths: _clips.map((c) => c.path).toList(),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      showErrorSnackBar(context, 'Voice cloning failed: $e');
+      return;
+    }
+
+    setState(() => _saveStatus = 'Saving…');
 
     final profile = VoiceProfile(
       id: _uuid.v4(),
       name: name,
       clips: List.of(_clips),
       createdAt: DateTime.now(),
+      elevenLabsVoiceId: elevenLabsVoiceId,
     );
 
     await context.read<VoiceStorageService>().save(profile);
@@ -275,7 +297,7 @@ class _CreateVoiceScreenState extends State<CreateVoiceScreen> {
                           strokeWidth: 2, color: Colors.white),
                     )
                   : const Icon(Icons.check_rounded, size: 20),
-              label: Text(_isSaving ? 'Saving...' : 'Save voice'),
+              label: Text(_isSaving ? _saveStatus : 'Save voice'),
             ),
           ],
         ),

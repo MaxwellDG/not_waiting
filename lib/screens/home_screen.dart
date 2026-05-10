@@ -6,6 +6,8 @@ import '../models/call_config.dart';
 import '../models/saved_task.dart';
 import '../services/storage_service.dart';
 import '../services/voice_storage_service.dart';
+import '../services/api_service.dart';
+import '../widgets/error_snackbar.dart';
 import '../widgets/info_field_editor.dart';
 import '../theme/app_theme.dart';
 import 'saved_tasks_screen.dart';
@@ -45,26 +47,108 @@ class _HomeScreenState extends State<HomeScreen> {
     final config = context.read<CallConfig>();
     if (!config.isValid) return;
 
+    // Get active voice's ElevenLabs voice ID (if any)
+    final voiceService = context.read<VoiceStorageService>();
+    final activeVoice = voiceService.selectedProfile;
+    final voiceId = activeVoice?.elevenLabsVoiceId;
+
     config.setLoading(true);
 
-    // TODO: Connect to FastAPI server in next phase
-    await Future.delayed(const Duration(seconds: 2));
+    try {
+      await ApiService.initiateCall(
+        phoneNumber: config.phoneNumber,
+        task: config.taskInstructions,
+        info: {
+          for (final f in config.infoFields)
+            if (f.key.isNotEmpty && f.value.isNotEmpty) f.key: f.value,
+        },
+        voiceId: voiceId,
+      );
 
-    if (!mounted) return;
-    config.setLoading(false);
-
-    _showCallInitiatedSheet();
+      if (!mounted) return;
+      config.setLoading(false);
+      _showCallInitiatedSheet();
+    } catch (e) {
+      if (!mounted) return;
+      config.setLoading(false);
+      showErrorSnackBar(context, 'Failed to start call: $e');
+    }
   }
 
   Future<void> _handleSave() async {
     final config = context.read<CallConfig>();
     final storage = context.read<StorageService>();
 
+    // If a saved task is loaded, offer to update it or save as new
+    if (config.hasLoadedTask) {
+      await _showSaveOptions(config, storage);
+    } else {
+      await _saveAsNew(config, storage);
+    }
+  }
+
+  Future<void> _showSaveOptions(CallConfig config, StorageService storage) async {
+    final action = await showDialog<String>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Save task'),
+        content: Text(
+          'You opened "${config.loadedTaskName}". Would you like to update it or save as a new task?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'new'),
+            child: const Text('Save as new'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'update'),
+            child: const Text('Update'),
+          ),
+        ],
+      ),
+    );
+
+    if (action == null) return;
+    if (action == 'update') {
+      await _updateExisting(config, storage);
+    } else {
+      await _saveAsNew(config, storage);
+    }
+  }
+
+  Future<void> _updateExisting(CallConfig config, StorageService storage) async {
+    final task = SavedTask(
+      id: config.loadedTaskId!,
+      name: config.loadedTaskName!,
+      phoneNumber: config.phoneNumber,
+      taskInstructions: config.taskInstructions,
+      infoFields: config.infoFields.toList(),
+      createdAt: DateTime.now(),
+    );
+
+    await storage.save(task);
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('"${task.name}" updated'),
+        behavior: SnackBarBehavior.floating,
+        width: 280,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _saveAsNew(CallConfig config, StorageService storage) async {
     final nameController = TextEditingController();
     final name = await showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Save task'),
+        title: const Text('Save as new task'),
         content: TextField(
           controller: nameController,
           autofocus: true,
@@ -78,7 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(context, nameController.text),
             child: const Text('Save'),
           ),
@@ -98,6 +182,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     await storage.save(task);
+
+    // Track this new task as the currently loaded one
+    config.loadFromSavedTask(task);
+    _syncControllers();
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

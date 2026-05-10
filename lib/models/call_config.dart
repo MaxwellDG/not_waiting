@@ -23,10 +23,23 @@ class CallConfig extends ChangeNotifier {
   final List<InfoField> _infoFields = [InfoField()];
   bool _isLoading = false;
 
+  /// Set when a saved task is loaded — tracks which task is currently open.
+  String? _loadedTaskId;
+  String? _loadedTaskName;
+
   String get phoneNumber => _phoneNumber;
   String get taskInstructions => _taskInstructions;
   List<InfoField> get infoFields => List.unmodifiable(_infoFields);
   bool get isLoading => _isLoading;
+
+  /// The ID of the saved task currently loaded, or null if starting fresh.
+  String? get loadedTaskId => _loadedTaskId;
+
+  /// The name of the saved task currently loaded.
+  String? get loadedTaskName => _loadedTaskName;
+
+  /// Whether the form was populated from an existing saved task.
+  bool get hasLoadedTask => _loadedTaskId != null;
 
   bool get isValid =>
       _phoneNumber.trim().length >= 10 &&
@@ -98,6 +111,8 @@ class CallConfig extends ChangeNotifier {
         task.infoFields.map((f) => InfoField(key: f.key, value: f.value)),
       );
     }
+    _loadedTaskId = task.id;
+    _loadedTaskName = task.name;
     _isLoading = false;
     notifyListeners();
   }
@@ -107,6 +122,8 @@ class CallConfig extends ChangeNotifier {
     _taskInstructions = '';
     _infoFields.clear();
     _infoFields.add(InfoField());
+    _loadedTaskId = null;
+    _loadedTaskName = null;
     _isLoading = false;
     notifyListeners();
   }

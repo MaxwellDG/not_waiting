@@ -29,20 +29,29 @@ class VoiceProfile {
   final String name;
   final List<AudioClip> clips;
   final DateTime createdAt;
+  final String? elevenLabsVoiceId; // null until cloned
 
   const VoiceProfile({
     required this.id,
     required this.name,
     required this.clips,
     required this.createdAt,
+    this.elevenLabsVoiceId,
   });
 
-  VoiceProfile copyWith({String? name, List<AudioClip>? clips}) {
+  bool get isCloned => elevenLabsVoiceId != null;
+
+  VoiceProfile copyWith({
+    String? name,
+    List<AudioClip>? clips,
+    String? elevenLabsVoiceId,
+  }) {
     return VoiceProfile(
       id: id,
       name: name ?? this.name,
       clips: clips ?? this.clips,
       createdAt: createdAt,
+      elevenLabsVoiceId: elevenLabsVoiceId ?? this.elevenLabsVoiceId,
     );
   }
 
@@ -55,6 +64,7 @@ class VoiceProfile {
         'name': name,
         'clips': clips.map((c) => c.toJson()).toList(),
         'createdAt': createdAt.toIso8601String(),
+        'elevenLabsVoiceId': elevenLabsVoiceId,
       };
 
   factory VoiceProfile.fromJson(Map<String, dynamic> json) => VoiceProfile(
@@ -64,6 +74,7 @@ class VoiceProfile {
             .map((e) => AudioClip.fromJson(e as Map<String, dynamic>))
             .toList(),
         createdAt: DateTime.parse(json['createdAt'] as String),
+        elevenLabsVoiceId: json['elevenLabsVoiceId'] as String?,
       );
 
   String toJsonString() => jsonEncode(toJson());
