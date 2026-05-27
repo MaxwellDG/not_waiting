@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../models/call_config.dart';
 import '../models/saved_task.dart';
@@ -10,6 +11,7 @@ import '../services/api_service.dart';
 import '../widgets/error_snackbar.dart';
 import '../widgets/info_field_editor.dart';
 import '../theme/app_theme.dart';
+import 'live_call_screen.dart';
 import 'saved_tasks_screen.dart';
 import 'voices_screen.dart';
 
@@ -23,14 +25,45 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _phoneController = TextEditingController();
   final _taskController = TextEditingController();
+  final _monitorPhoneController = TextEditingController();
   final _scrollController = ScrollController();
   final _formKey = GlobalKey<FormState>();
   final _uuid = const Uuid();
+
+  bool _monitorEnabled = true; // whether to open the live monitoring screen
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMonitorPhone();
+  }
+
+  Future<void> _loadMonitorPhone() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('monitor_phone') ?? '';
+    final enabled = prefs.getBool('monitor_enabled') ?? true;
+    setState(() {
+      _monitorPhoneController.text = saved;
+      _monitorEnabled = enabled;
+    });
+  }
+
+  Future<void> _saveMonitorPhone(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('monitor_phone', value);
+  }
+
+  Future<void> _setMonitorEnabled(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('monitor_enabled', value);
+    setState(() => _monitorEnabled = value);
+  }
 
   @override
   void dispose() {
     _phoneController.dispose();
     _taskController.dispose();
+    _monitorPhoneController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -55,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
     config.setLoading(true);
 
     try {
-      await ApiService.initiateCall(
+      final result = await ApiService.initiateCall(
         phoneNumber: config.phoneNumber,
         task: config.taskInstructions,
         info: {
@@ -67,7 +100,29 @@ class _HomeScreenState extends State<HomeScreen> {
 
       if (!mounted) return;
       config.setLoading(false);
-      _showCallInitiatedSheet();
+
+      if (_monitorEnabled) {
+        final sessionKey = result['session_key']!;
+        final monitorPhone = _monitorPhoneController.text.trim();
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => LiveCallScreen(
+              sessionKey: sessionKey,
+              phoneNumber: config.phoneNumber,
+              monitorPhone: monitorPhone,
+            ),
+          ),
+        );
+      } else {
+        // Simple confirmation — no live screen
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Calling ${config.phoneNumber}…'),
+          behavior: SnackBarBehavior.floating,
+          width: 280,
+          duration: const Duration(seconds: 3),
+        ));
+      }
     } catch (e) {
       if (!mounted) return;
       config.setLoading(false);
@@ -221,16 +276,6 @@ class _HomeScreenState extends State<HomeScreen> {
           value: context.read<VoiceStorageService>(),
           child: const VoicesScreen(),
         ),
-      ),
-    );
-  }
-
-  void _showCallInitiatedSheet() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _CallInitiatedSheet(
-        phoneNumber: context.read<CallConfig>().phoneNumber,
       ),
     );
   }
@@ -401,6 +446,97 @@ class _HomeScreenState extends State<HomeScreen> {
                         _SectionCard(
                           child: const InfoFieldEditor(),
                         ),
+                        const SizedBox(height: 14),
+
+                        // ── Monitor Card ──
+                        _SectionCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Toggle row
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.headset_mic_rounded,
+                                    size: 15,
+                                    color: AppTheme.primaryColor.withOpacity(0.8),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'Monitor call',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: AppTheme.primaryColor
+                                                .withOpacity(0.8),
+                                            letterSpacing: 0.2,
+                                            fontSize: 12,
+                                          ),
+                                    ),
+                                  ),
+                                  Switch(
+                                    value: _monitorEnabled,
+                                    onChanged: _setMonitorEnabled,
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                ],
+                              ),
+                              // Phone field — only visible when monitoring is on
+                              if (_monitorEnabled) ...[
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: _monitorPhoneController,
+                                  onChanged: _saveMonitorPhone,
+                                  keyboardType: TextInputType.phone,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                      RegExp(r'[\d\s\+\-\(\)]'),
+                                    ),
+                                  ],
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 16,
+                                    letterSpacing: 0.3,
+                                  ),
+                                  decoration: const InputDecoration(
+                                    hintText: 'Your number (for take over)',
+                                    prefixIcon:
+                                        Icon(Icons.phone_rounded, size: 18),
+                                    isDense: true,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Opens a live transcript screen. Tap "Take over" to have Twilio call this number and bridge you in.',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withOpacity(0.4),
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ] else ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Call runs silently in the background.',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withOpacity(0.4),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                         const SizedBox(height: 28),
 
                         // ── Action Buttons ──
@@ -535,57 +671,3 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-class _CallInitiatedSheet extends StatelessWidget {
-  final String phoneNumber;
-  const _CallInitiatedSheet({required this.phoneNumber});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-      decoration: BoxDecoration(
-        color: theme.cardTheme.color,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: AppTheme.accentGreen.withOpacity(0.12),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.phone_in_talk_rounded,
-              color: AppTheme.accentGreen,
-              size: 26,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Call initiated',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Claude is calling $phoneNumber',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurface.withOpacity(0.55),
-            ),
-          ),
-          const SizedBox(height: 24),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Done'),
-          ),
-        ],
-      ),
-    );
-  }
-}
