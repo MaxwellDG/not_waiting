@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../models/call_config.dart';
 import '../models/saved_task.dart';
 import '../services/storage_service.dart';
+import '../services/secure_local_store.dart';
 import '../services/voice_storage_service.dart';
 import '../services/api_service.dart';
 import '../widgets/error_snackbar.dart';
@@ -40,7 +41,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadMonitorPhone() async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString('monitor_phone') ?? '';
+    // The monitor phone number is private, so it lives in secure storage.
+    String saved = '';
+    try {
+      saved = await SecureLocalStore.instance.readString('monitor_phone') ?? '';
+    } on SecureStorageException catch (e) {
+      if (mounted) showErrorSnackBar(context, e.message);
+    }
+    // Non-private UI preference stays in shared_preferences.
     final enabled = prefs.getBool('monitor_enabled') ?? true;
     setState(() {
       _monitorPhoneController.text = saved;
@@ -49,8 +57,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _saveMonitorPhone(String value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('monitor_phone', value);
+    try {
+      await SecureLocalStore.instance.writeString('monitor_phone', value);
+    } on SecureStorageException catch (e) {
+      if (mounted) showErrorSnackBar(context, e.message);
+    }
   }
 
   Future<void> _setMonitorEnabled(bool value) async {
@@ -185,7 +196,12 @@ class _HomeScreenState extends State<HomeScreen> {
       createdAt: DateTime.now(),
     );
 
-    await storage.save(task);
+    try {
+      await storage.save(task);
+    } on SecureStorageException catch (e) {
+      if (mounted) showErrorSnackBar(context, e.message);
+      return;
+    }
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -236,7 +252,12 @@ class _HomeScreenState extends State<HomeScreen> {
       createdAt: DateTime.now(),
     );
 
-    await storage.save(task);
+    try {
+      await storage.save(task);
+    } on SecureStorageException catch (e) {
+      if (mounted) showErrorSnackBar(context, e.message);
+      return;
+    }
 
     // Track this new task as the currently loaded one
     config.loadFromSavedTask(task);

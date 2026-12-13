@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/voice_profile.dart';
 import '../services/voice_storage_service.dart';
+import '../services/secure_local_store.dart';
+import '../widgets/error_snackbar.dart';
+import '../widgets/storage_error_view.dart';
 import '../theme/app_theme.dart';
 import 'create_voice_screen.dart';
 
@@ -51,7 +54,13 @@ class VoicesScreen extends StatelessWidget {
         ],
       ),
     );
-    if (confirmed == true) await service.delete(profile.id);
+    if (confirmed == true) {
+      try {
+        await service.delete(profile.id);
+      } on SecureStorageException catch (e) {
+        if (context.mounted) showErrorSnackBar(context, e.message);
+      }
+    }
   }
 
   Future<void> _rename(
@@ -80,7 +89,11 @@ class VoicesScreen extends StatelessWidget {
       ),
     );
     if (newName != null && newName.trim().isNotEmpty) {
-      await service.rename(profile.id, newName.trim());
+      try {
+        await service.rename(profile.id, newName.trim());
+      } on SecureStorageException catch (e) {
+        if (context.mounted) showErrorSnackBar(context, e.message);
+      }
     }
   }
 
@@ -115,6 +128,13 @@ class VoicesScreen extends StatelessWidget {
         builder: (context, service, _) {
           if (!service.loaded) {
             return const Center(child: CircularProgressIndicator());
+          }
+
+          if (service.error != null) {
+            return StorageErrorView(
+              message: service.error!,
+              onRetry: service.retry,
+            );
           }
 
           return ListView(
@@ -173,7 +193,15 @@ class VoicesScreen extends StatelessWidget {
                       isSelected: isSelected,
                       clipSummary: _clipSummary(profile),
                       dateLabel: _formatDate(profile.createdAt),
-                      onTap: () => service.select(profile.id),
+                      onTap: () async {
+                        try {
+                          await service.select(profile.id);
+                        } on SecureStorageException catch (e) {
+                          if (context.mounted) {
+                            showErrorSnackBar(context, e.message);
+                          }
+                        }
+                      },
                       onRename: () => _rename(context, service, profile),
                       onDelete: () => _confirmDelete(context, service, profile),
                     ),

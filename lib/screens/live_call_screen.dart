@@ -254,7 +254,7 @@ class _BubbleRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         mainAxisAlignment:
-            isAi ? MainAxisAlignment.flexStart : MainAxisAlignment.flexEnd,
+            isAi ? MainAxisAlignment.start : MainAxisAlignment.end,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (isAi) ...[

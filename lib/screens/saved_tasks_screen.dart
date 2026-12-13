@@ -3,6 +3,9 @@ import 'package:provider/provider.dart';
 import '../models/saved_task.dart';
 import '../models/call_config.dart';
 import '../services/storage_service.dart';
+import '../services/secure_local_store.dart';
+import '../widgets/error_snackbar.dart';
+import '../widgets/storage_error_view.dart';
 import '../theme/app_theme.dart';
 
 class SavedTasksScreen extends StatelessWidget {
@@ -42,7 +45,13 @@ class SavedTasksScreen extends StatelessWidget {
         ],
       ),
     );
-    if (confirmed == true) await storage.delete(task.id);
+    if (confirmed == true) {
+      try {
+        await storage.delete(task.id);
+      } on SecureStorageException catch (e) {
+        if (context.mounted) showErrorSnackBar(context, e.message);
+      }
+    }
   }
 
   Future<void> _rename(
@@ -71,7 +80,11 @@ class SavedTasksScreen extends StatelessWidget {
       ),
     );
     if (newName != null && newName.trim().isNotEmpty) {
-      await storage.rename(task.id, newName.trim());
+      try {
+        await storage.rename(task.id, newName.trim());
+      } on SecureStorageException catch (e) {
+        if (context.mounted) showErrorSnackBar(context, e.message);
+      }
     }
   }
 
@@ -100,6 +113,13 @@ class SavedTasksScreen extends StatelessWidget {
         builder: (context, storage, _) {
           if (!storage.loaded) {
             return const Center(child: CircularProgressIndicator());
+          }
+
+          if (storage.error != null) {
+            return StorageErrorView(
+              message: storage.error!,
+              onRetry: storage.retry,
+            );
           }
 
           if (storage.tasks.isEmpty) {

@@ -8,6 +8,7 @@ import 'package:record/record.dart';
 import 'package:uuid/uuid.dart';
 import '../models/voice_profile.dart';
 import '../services/voice_storage_service.dart';
+import '../services/secure_local_store.dart';
 import '../services/api_service.dart';
 import '../widgets/error_snackbar.dart';
 import '../theme/app_theme.dart';
@@ -153,7 +154,15 @@ class _CreateVoiceScreenState extends State<CreateVoiceScreen> {
       elevenLabsVoiceId: elevenLabsVoiceId,
     );
 
-    await context.read<VoiceStorageService>().save(profile);
+    final voiceStorage = context.read<VoiceStorageService>();
+    try {
+      await voiceStorage.save(profile);
+    } on SecureStorageException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      showErrorSnackBar(context, e.message);
+      return;
+    }
 
     if (!mounted) return;
     setState(() => _isSaving = false);
