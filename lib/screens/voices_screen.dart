@@ -32,8 +32,8 @@ class VoicesScreen extends StatelessWidget {
     return parts.join(' · ');
   }
 
-  Future<void> _confirmDelete(
-      BuildContext context, VoiceStorageService service, VoiceProfile profile) async {
+  Future<void> _confirmDelete(BuildContext context, VoiceStorageService service,
+      VoiceProfile profile) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -63,8 +63,8 @@ class VoicesScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _rename(
-      BuildContext context, VoiceStorageService service, VoiceProfile profile) async {
+  Future<void> _rename(BuildContext context, VoiceStorageService service,
+      VoiceProfile profile) async {
     final controller = TextEditingController(text: profile.name);
     final newName = await showDialog<String>(
       context: context,
@@ -365,9 +365,7 @@ class _VoiceCard extends StatelessWidget {
                             style: theme.textTheme.bodyLarge?.copyWith(
                               fontWeight: FontWeight.w600,
                               fontSize: 14,
-                              color: isSelected
-                                  ? AppTheme.primaryColor
-                                  : null,
+                              color: isSelected ? AppTheme.primaryColor : null,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -443,8 +441,7 @@ class _VoiceCard extends StatelessWidget {
                     value: 'delete',
                     child: Row(children: [
                       Icon(Icons.delete_outline_rounded,
-                          size: 16,
-                          color: Theme.of(context).colorScheme.error),
+                          size: 16, color: Theme.of(context).colorScheme.error),
                       const SizedBox(width: 10),
                       Text('Delete',
                           style: TextStyle(

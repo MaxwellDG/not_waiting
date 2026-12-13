@@ -212,8 +212,7 @@ class SavedTasksScreen extends StatelessWidget {
                         Text(
                           _formatDate(task.createdAt),
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color:
-                                theme.colorScheme.onSurface.withOpacity(0.3),
+                            color: theme.colorScheme.onSurface.withOpacity(0.3),
                             fontSize: 11,
                           ),
                         ),
@@ -246,8 +245,7 @@ class SavedTasksScreen extends StatelessWidget {
                               value: 'delete',
                               child: Row(children: [
                                 Icon(Icons.delete_outline_rounded,
-                                    size: 16,
-                                    color: theme.colorScheme.error),
+                                    size: 16, color: theme.colorScheme.error),
                                 const SizedBox(width: 10),
                                 Text('Delete',
                                     style: TextStyle(

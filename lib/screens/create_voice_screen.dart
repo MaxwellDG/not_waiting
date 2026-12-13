@@ -201,8 +201,7 @@ class _CreateVoiceScreenState extends State<CreateVoiceScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(Icons.info_outline_rounded,
-                      size: 16,
-                      color: AppTheme.primaryColor.withOpacity(0.7)),
+                      size: 16, color: AppTheme.primaryColor.withOpacity(0.7)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(

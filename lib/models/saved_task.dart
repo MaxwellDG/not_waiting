@@ -34,9 +34,8 @@ class SavedTask {
         'name': name,
         'phoneNumber': phoneNumber,
         'taskInstructions': taskInstructions,
-        'infoFields': infoFields
-            .map((f) => {'key': f.key, 'value': f.value})
-            .toList(),
+        'infoFields':
+            infoFields.map((f) => {'key': f.key, 'value': f.value}).toList(),
         'createdAt': createdAt.toIso8601String(),
       };
 

@@ -3,21 +3,32 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import '../models/agent_voice.dart';
 import '../models/call_config.dart';
 import '../models/saved_task.dart';
 import '../services/storage_service.dart';
 import '../services/secure_local_store.dart';
 import '../services/voice_storage_service.dart';
+import '../services/agent_selection_store.dart';
+import '../services/cloned_voice_store.dart';
 import '../services/api_service.dart';
 import '../widgets/error_snackbar.dart';
 import '../widgets/info_field_editor.dart';
 import '../theme/app_theme.dart';
+import 'create_voice_screen.dart';
 import 'live_call_screen.dart';
 import 'saved_tasks_screen.dart';
 import 'voices_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    super.key,
+    this.agentStore = const AgentSelectionStore(),
+    this.clonedVoiceStore = const ClonedVoiceStore(),
+  });
+
+  final AgentSelectionStore agentStore;
+  final ClonedVoiceStore clonedVoiceStore;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -33,10 +44,79 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool _monitorEnabled = true; // whether to open the live monitoring screen
 
+  /// Agent chosen in the "AI Agent Voice" dropdown.
+  AgentVoice _selectedAgent = kAgentVoices.first;
+
+  /// Whether the user has added a cloned voice (plain local storage).
+  bool _hasClonedVoice = false;
+
+  /// Sentinel dropdown value for the "Personal Cloned Voice" entry.
+  static const String _personalCloneValue = '__personal_cloned_voice__';
+
+  /// Bumped to rebuild the dropdown after "Personal Cloned Voice" is tapped,
+  /// so the field keeps showing the selected agent.
+  int _dropdownEpoch = 0;
+
   @override
   void initState() {
     super.initState();
     _loadMonitorPhone();
+    _loadAgentVoice();
+  }
+
+  Future<void> _loadAgentVoice() async {
+    final savedId = await widget.agentStore.load();
+    var hasCloned = await widget.clonedVoiceStore.load();
+    if (!hasCloned && mounted) {
+      // Voices cloned through the old Voices screen count too.
+      final profiles = context.read<VoiceStorageService>().profiles;
+      if (profiles.any((p) => p.isCloned)) {
+        hasCloned = true;
+        await widget.clonedVoiceStore.save(true);
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedAgent = kAgentVoices.firstWhere(
+        (v) => v.id == savedId,
+        orElse: () => kAgentVoices.first,
+      );
+      _hasClonedVoice = hasCloned;
+    });
+  }
+
+  Future<void> _onAgentVoiceChanged(String? value) async {
+    if (value == null) return;
+    if (value == _personalCloneValue) {
+      // Not a selectable voice: open the clone flow instead.
+      setState(() => _dropdownEpoch++);
+      await _openCreateVoice();
+      return;
+    }
+    final agent = kAgentVoices.firstWhere((v) => v.id == value);
+    setState(() => _selectedAgent = agent);
+    await widget.agentStore.save(agent.id);
+  }
+
+  Future<void> _openCreateVoice() async {
+    final voices = context.read<VoiceStorageService>();
+    final before = voices.profiles.where((p) => p.isCloned).length;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChangeNotifierProvider.value(
+          value: voices,
+          child: const CreateVoiceScreen(),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    // CreateVoiceScreen only saves the profile after cloning succeeded.
+    final after = voices.profiles.where((p) => p.isCloned).length;
+    if (after > before) {
+      await widget.clonedVoiceStore.save(true);
+      if (mounted) setState(() => _hasClonedVoice = true);
+    }
   }
 
   Future<void> _loadMonitorPhone() async {
@@ -91,10 +171,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final config = context.read<CallConfig>();
     if (!config.isValid) return;
 
-    // Get active voice's ElevenLabs voice ID (if any)
-    final voiceService = context.read<VoiceStorageService>();
-    final activeVoice = voiceService.selectedProfile;
-    final voiceId = activeVoice?.elevenLabsVoiceId;
+    // Use the agent picked in the "AI Agent Voice" dropdown.
+    final voiceId = _selectedAgent.id;
 
     config.setLoading(true);
 
@@ -153,7 +231,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _showSaveOptions(CallConfig config, StorageService storage) async {
+  Future<void> _showSaveOptions(
+      CallConfig config, StorageService storage) async {
     final action = await showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
@@ -186,7 +265,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _updateExisting(CallConfig config, StorageService storage) async {
+  Future<void> _updateExisting(
+      CallConfig config, StorageService storage) async {
     final task = SavedTask(
       id: config.loadedTaskId!,
       name: config.loadedTaskName!,
@@ -330,14 +410,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       size: 16,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Not Waiting',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
                 ],
               ),
               actions: [
@@ -374,7 +446,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Enter a number, describe your goal, and Claude handles it.',
+                          'Enter a number, describe your goal, and then your agent handles the rest.',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.onSurface.withOpacity(0.5),
                             height: 1.5,
@@ -420,6 +492,120 @@ class _HomeScreenState extends State<HomeScreen> {
                                   }
                                   return null;
                                 },
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        // ── AI Agent Voice Card ──
+                        _SectionCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _SectionLabel(
+                                icon: Icons.record_voice_over_rounded,
+                                label: 'AI Agent Voice',
+                              ),
+                              const SizedBox(height: 12),
+                              DropdownButtonFormField<String>(
+                                key: ValueKey(
+                                    'agent-voice-dropdown-$_dropdownEpoch'),
+                                // ignore: deprecated_member_use
+                                value: _selectedAgent.id,
+                                isExpanded: true,
+                                icon: const Icon(
+                                    Icons.keyboard_arrow_down_rounded),
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                decoration: const InputDecoration(
+                                  prefixIcon: Icon(
+                                    Icons.graphic_eq_rounded,
+                                    size: 20,
+                                  ),
+                                ),
+                                selectedItemBuilder: (context) => [
+                                  if (!_hasClonedVoice)
+                                    const Align(
+                                      alignment: Alignment.centerLeft,
+                                      child:
+                                          Text('Add a personal voice clone!'),
+                                    ),
+                                  for (final v in kAgentVoices)
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        v.name,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                items: [
+                                  if (!_hasClonedVoice)
+                                    DropdownMenuItem<String>(
+                                      key: const ValueKey(
+                                          'agent-voice-personal-clone'),
+                                      value: _personalCloneValue,
+                                      child: const Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'Add a personal voice clone!',
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          DecoratedBox(
+                                            key:
+                                                ValueKey('personal-clone-plus'),
+                                            decoration: BoxDecoration(
+                                              color: Colors.amber,
+                                              shape: BoxShape.circle,
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Color(0x80FFC107),
+                                                  blurRadius: 10,
+                                                  spreadRadius: 1,
+                                                ),
+                                              ],
+                                            ),
+                                            child: Padding(
+                                              padding: EdgeInsets.all(4),
+                                              child: Icon(
+                                                Icons.add_rounded,
+                                                color: Colors.black87,
+                                                size: 22,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  for (final v in kAgentVoices)
+                                    DropdownMenuItem<String>(
+                                      key: ValueKey('agent-voice-${v.id}'),
+                                      value: v.id,
+                                      child: Row(
+                                        children: [
+                                          Text(v.name),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              v.description,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                color: theme
+                                                    .colorScheme.onSurface
+                                                    .withOpacity(0.5),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                                onChanged: _onAgentVoiceChanged,
                               ),
                             ],
                           ),
@@ -480,7 +666,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   Icon(
                                     Icons.headset_mic_rounded,
                                     size: 15,
-                                    color: AppTheme.primaryColor.withOpacity(0.8),
+                                    color:
+                                        AppTheme.primaryColor.withOpacity(0.8),
                                   ),
                                   const SizedBox(width: 6),
                                   Expanded(
@@ -604,7 +791,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                   label: const Text('Save task'),
                                   style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size(double.infinity, 48),
+                                    minimumSize:
+                                        const Size(double.infinity, 48),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),
                                     ),
@@ -626,7 +814,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: Text(
                             'Claude will speak on your behalf using your voice.',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurface.withOpacity(0.35),
+                              color:
+                                  theme.colorScheme.onSurface.withOpacity(0.35),
                               fontSize: 11,
                             ),
                             textAlign: TextAlign.center,
@@ -691,4 +880,3 @@ class _SectionLabel extends StatelessWidget {
     );
   }
 }
-

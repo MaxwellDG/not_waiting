@@ -23,6 +23,9 @@ abstract class SecureKeyValueBackend {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
   Future<void> delete(String key);
+
+  /// Every key/value this app has stored in the OS secure store.
+  Future<Map<String, String>> readAll();
 }
 
 /// Minimal interface over the old plain-text shared_preferences store.
@@ -30,6 +33,9 @@ abstract class LegacyKeyValueBackend {
   Future<List<String>?> getStringList(String key);
   Future<String?> getString(String key);
   Future<void> remove(String key);
+
+  /// Whether the old store still holds [key] (any type).
+  Future<bool> containsKey(String key);
 }
 
 class _FlutterSecureBackend implements SecureKeyValueBackend {
@@ -60,6 +66,9 @@ class _FlutterSecureBackend implements SecureKeyValueBackend {
 
   @override
   Future<void> delete(String key) => _storage.delete(key: key);
+
+  @override
+  Future<Map<String, String>> readAll() => _storage.readAll();
 }
 
 class _SharedPreferencesBackend implements LegacyKeyValueBackend {
@@ -85,11 +94,26 @@ class _SharedPreferencesBackend implements LegacyKeyValueBackend {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(key);
   }
+
+  @override
+  Future<bool> containsKey(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.containsKey(key);
+  }
 }
 
 /// Private app data stored in the OS secure store, with a one-time migration
 /// from the old plain-text shared_preferences keys.
 class SecureLocalStore {
+  /// Every secure-storage key this app writes. Used by [hasAnyData] to also
+  /// notice data that is still waiting in the old plain-text store.
+  static const List<String> knownKeys = [
+    'saved_tasks',
+    'voice_profiles',
+    'selected_voice_id',
+    'monitor_phone',
+  ];
+
   SecureLocalStore({
     SecureKeyValueBackend secure = const _FlutterSecureBackend(),
     LegacyKeyValueBackend legacy = const _SharedPreferencesBackend(),
@@ -206,6 +230,57 @@ class SecureLocalStore {
     }
   }
 
+  /// Whether this app has any saved private data.
+  ///
+  /// Checks every entry in this app's OS secure store (on each platform the
+  /// store is scoped to this app: Linux keyring account
+  /// "<application id>.secureStorage", iOS/macOS Keychain service, etc.), so
+  /// keys added later are picked up automatically. Also checks the old
+  /// plain-text [knownKeys], which are migrated into secure storage on load,
+  /// so data saved before the secure-storage switch still counts.
+  ///
+  /// Throws [SecureStorageException] if secure storage can't be read.
+  Future<bool> hasAnyData() async {
+    Map<String, String> all;
+    try {
+      all = await _secure.readAll();
+    } catch (e) {
+      debugPrint('Secure storage readAll failed: $e');
+      throw SecureStorageException(friendlyError('load', e), e);
+    }
+    if (all.values.any(_hasContent)) return true;
+
+    for (final key in knownKeys) {
+      try {
+        if (await _legacy.containsKey(key)) {
+          final list = await _legacy.getStringList(key);
+          if (list != null) {
+            if (list.isNotEmpty) return true;
+            continue;
+          }
+          final str = await _legacy.getString(key);
+          if (str != null && _hasContent(str)) return true;
+        }
+      } catch (e) {
+        debugPrint('Could not read legacy preferences for "$key": $e');
+      }
+    }
+    return false;
+  }
+
+  /// Empty strings and empty JSON lists ("[]") don't count as saved data.
+  static bool _hasContent(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return false;
+    if (v.startsWith('[')) {
+      try {
+        final decoded = jsonDecode(v);
+        if (decoded is List && decoded.isEmpty) return false;
+      } catch (_) {}
+    }
+    return true;
+  }
+
   Future<void> delete(String key) async {
     try {
       await _secure.delete(key);
@@ -220,7 +295,8 @@ class SecureLocalStore {
 
   /// Secure storage already holds this key: remove any leftover plain-text
   /// copy (e.g. if the app was closed between copying and deleting).
-  Future<void> _removeLegacyIfPresent(String key, {required bool isList}) async {
+  Future<void> _removeLegacyIfPresent(String key,
+      {required bool isList}) async {
     try {
       final legacy = isList
           ? await _legacy.getStringList(key)

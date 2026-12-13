@@ -29,6 +29,12 @@ class FakeSecure implements SecureKeyValueBackend {
     if (failWrites) throw Exception('KeyringLocked');
     data.remove(key);
   }
+
+  @override
+  Future<Map<String, String>> readAll() async {
+    if (failReads) throw Exception('KeyringLocked');
+    return Map.of(data);
+  }
 }
 
 class FakeLegacy implements LegacyKeyValueBackend {
@@ -50,6 +56,9 @@ class FakeLegacy implements LegacyKeyValueBackend {
   Future<void> remove(String key) async {
     data.remove(key);
   }
+
+  @override
+  Future<bool> containsKey(String key) async => data.containsKey(key);
 }
 
 SavedTask task(String id) => SavedTask(
@@ -72,7 +81,8 @@ void main() {
     store = SecureLocalStore(secure: secure, legacy: legacy);
   });
 
-  test('migrates legacy list to secure storage and deletes plaintext', () async {
+  test('migrates legacy list to secure storage and deletes plaintext',
+      () async {
     final items = [task('a').toJsonString(), task('b').toJsonString()];
     legacy.data['saved_tasks'] = items;
 
@@ -83,7 +93,8 @@ void main() {
     expect(legacy.data.containsKey('saved_tasks'), isFalse);
   });
 
-  test('migrates legacy string (monitor phone) and deletes plaintext', () async {
+  test('migrates legacy string (monitor phone) and deletes plaintext',
+      () async {
     legacy.data['monitor_phone'] = '+16475550123';
 
     expect(await store.readString('monitor_phone'), '+16475550123');

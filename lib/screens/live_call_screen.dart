@@ -9,8 +9,8 @@ import '../widgets/error_snackbar.dart';
 
 class LiveCallScreen extends StatefulWidget {
   final String sessionKey;
-  final String phoneNumber;      // Number that was called (for display)
-  final String monitorPhone;     // User's own phone to call on Take Over
+  final String phoneNumber; // Number that was called (for display)
+  final String monitorPhone; // User's own phone to call on Take Over
 
   const LiveCallScreen({
     super.key,
@@ -93,7 +93,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
 
   Future<void> _handleTakeOver() async {
     if (widget.monitorPhone.isEmpty) {
-      showErrorSnackBar(context, 'No monitor phone number set. Go back and add it in settings.');
+      showErrorSnackBar(context,
+          'No monitor phone number set. Go back and add it in settings.');
       return;
     }
 
@@ -130,7 +131,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Live call', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('Live call',
+                style: TextStyle(fontWeight: FontWeight.w700)),
             Text(
               widget.phoneNumber,
               style: theme.textTheme.bodySmall?.copyWith(
@@ -169,7 +171,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
                         Text(
                           'Waiting for the call to connect…',
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurface.withOpacity(0.45),
+                            color:
+                                theme.colorScheme.onSurface.withOpacity(0.45),
                           ),
                         ),
                       ],
@@ -268,8 +271,7 @@ class _BubbleRow extends StatelessWidget {
           ],
           Flexible(
             child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: isAi
                     ? AppTheme.primaryColor.withOpacity(0.1)
@@ -296,8 +298,7 @@ class _BubbleRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(entry.text,
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(height: 1.4)),
+                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.4)),
                 ],
               ),
             ),
@@ -356,9 +357,7 @@ class _StatusDot extends StatelessWidget {
         const SizedBox(width: 5),
         Text(label,
             style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: color)),
+                fontSize: 12, fontWeight: FontWeight.w600, color: color)),
       ],
     );
   }

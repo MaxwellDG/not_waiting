@@ -42,8 +42,7 @@ class CallConfig extends ChangeNotifier {
   bool get hasLoadedTask => _loadedTaskId != null;
 
   bool get isValid =>
-      _phoneNumber.trim().length >= 10 &&
-      _taskInstructions.trim().isNotEmpty;
+      _phoneNumber.trim().length >= 10 && _taskInstructions.trim().isNotEmpty;
 
   void setPhoneNumber(String value) {
     _phoneNumber = value;
